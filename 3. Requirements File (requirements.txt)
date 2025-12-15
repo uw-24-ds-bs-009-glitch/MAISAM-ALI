@@ -1,0 +1,15 @@
+# Core ML/Data Stack
+pandas
+numpy
+scikit-learn
+nltk
+
+# Deep Learning
+tensorflow
+keras
+
+# GUI Framework
+PyQt5
+
+# Model Persistence
+joblib
