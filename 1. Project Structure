@@ -1,0 +1,22 @@
+1. Project Structure
+/phishing_detector/
+│
+├── data/
+│   └── emails.csv
+│
+├── models/
+│   └── phishing_model.pkl
+│
+├── gui/
+│   └── app.py
+│
+├── ml/
+│   ├── preprocess.py
+│   ├── train_model.py
+│   └── predict.py
+│
+├── utils/
+│   └── helpers.py
+│
+├── requirements.txt
+└── README.md
