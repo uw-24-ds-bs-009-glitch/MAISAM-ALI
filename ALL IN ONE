@@ -1,0 +1,706 @@
+This is a comprehensive, professional-grade project for an AI-Based Phishing Email Detector.
+
+As a senior Python AI engineer, I will structure the project meticulously, adhering to all mandatory tech stack, feature, GUI, and modularity requirements. We will use **PyQt5** for a professional and modern GUI, which is superior to standard Tkinter for complex applications.
+
+-----
+
+## 💻 AI-Based Phishing Email Detector Project
+
+### 1\. Project Structure
+
+The structure adheres strictly to the requirements:
+
+```
+/phishing_detector/
+│
+├── data/
+│   └── emails.csv
+│
+├── models/
+│   └── phishing_model.pkl
+│
+├── gui/
+│   └── app.py
+│
+├── ml/
+│   ├── preprocess.py
+│   ├── train_model.py
+│   └── predict.py
+│
+├── utils/
+│   └── helpers.py
+│
+├── requirements.txt
+└── README.md
+```
+
+### 2\. Dataset Format Example (`emails.csv`)
+
+Create a file named `emails.csv` in the `data/` directory.
+
+| Text | Label |
+| :--- | :--- |
+| Click here to update your account information and avoid suspension. | phishing |
+| Your order has been shipped and will arrive tomorrow. | legitimate |
+| We need to verify your password immediately or your account will be closed. | phishing |
+| Thank you for your recent payment. Your bill is settled. | legitimate |
+| Get a free $1000 gift card now\! | phishing |
+
+### 3\. Requirements File (`requirements.txt`)
+
+This file lists all necessary dependencies.
+
+```requirements.txt
+# Core ML/Data Stack
+pandas
+numpy
+scikit-learn
+nltk
+
+# Deep Learning
+tensorflow
+keras
+
+# GUI Framework
+PyQt5
+
+# Model Persistence
+joblib
+```
+
+### 4\. Utility Functions (`utils/helpers.py`)
+
+Helper functions for loading the dataset and creating directories.
+
+```python
+# utils/helpers.py
+import pandas as pd
+import os
+import joblib
+
+def create_project_directories():
+    """Creates the necessary project directories (data, models, gui, ml, utils)."""
+    directories = ['data', 'models', 'gui', 'ml', 'utils']
+    for d in directories:
+        os.makedirs(d, exist_ok=True)
+    print("Project directories created successfully.")
+
+def load_data(file_path):
+    """
+    Loads the email dataset from a CSV file.
+    
+    Args:
+        file_path (str): Path to the emails.csv file.
+        
+    Returns:
+        pd.DataFrame or None: The loaded DataFrame or None if an error occurs.
+    """
+    try:
+        df = pd.read_csv(file_path)
+        print(f"Data loaded successfully from {file_path}")
+        return df
+    except FileNotFoundError:
+        print(f"Error: Dataset file not found at {file_path}. Please place emails.csv in the data/ folder.")
+        return None
+    except Exception as e:
+        print(f"An error occurred while loading data: {e}")
+        return None
+        
+def save_model(model, vectorizer, filename="phishing_model.pkl", directory="models"):
+    """Saves the trained model and vectorizer to a file using joblib."""
+    filepath = os.path.join(directory, filename)
+    
+    # Save a dictionary containing both the model and the vectorizer
+    joblib.dump({
+        'model': model,
+        'vectorizer': vectorizer
+    }, filepath)
+    
+    print(f"\nModel and Vectorizer saved successfully to {filepath}")
+
+def load_model(filename="phishing_model.pkl", directory="models"):
+    """Loads the trained model and vectorizer from a file using joblib."""
+    filepath = os.path.join(directory, filename)
+    if not os.path.exists(filepath):
+        print(f"Error: Model file not found at {filepath}. Please run train_model.py first.")
+        return None, None
+        
+    # Load the dictionary
+    data = joblib.load(filepath)
+    print(f"Model and Vectorizer loaded successfully from {filepath}")
+    return data['model'], data['vectorizer']
+```
+
+### 5\. ML Preprocessing (`ml/preprocess.py`)
+
+Handles NLP preprocessing steps using NLTK.
+
+```python
+# ml/preprocess.py
+import nltk
+from nltk.corpus import stopwords
+from nltk.stem import WordNetLemmatizer
+import re
+import joblib
+
+# Ensure necessary NLTK data is downloaded (run these once)
+try:
+    nltk.data.find('corpora/wordnet')
+    nltk.data.find('corpora/stopwords')
+    nltk.data.find('tokenizers/punkt')
+except nltk.downloader.DownloadError:
+    print("Downloading NLTK data...")
+    nltk.download('wordnet')
+    nltk.download('stopwords')
+    nltk.download('punkt')
+    
+# Initialize NLTK tools
+stop_words = set(stopwords.words('english'))
+lemmatizer = WordNetLemmatizer()
+
+def preprocess_text(text):
+    """
+    Performs comprehensive text preprocessing:
+    1. Lowercasing
+    2. Removal of non-word characters (except spaces)
+    3. Tokenization
+    4. Stopword removal
+    5. Lemmatization
+    
+    Args:
+        text (str): The raw email text.
+        
+    Returns:
+        str: The cleaned, processed text ready for vectorization.
+    """
+    if not isinstance(text, str):
+        return ""
+
+    # 1. Lowercasing and removing special characters
+    text = text.lower()
+    text = re.sub(r'[^a-z\s]', '', text) # Keep only letters and spaces
+
+    # 3. Tokenization (implicit via splitting)
+    tokens = text.split()
+    
+    cleaned_tokens = []
+    for token in tokens:
+        # 4. Stopword removal
+        if token not in stop_words:
+            # 5. Lemmatization
+            lemma = lemmatizer.lemmatize(token)
+            cleaned_tokens.append(lemma)
+            
+    return ' '.join(cleaned_tokens)
+
+def apply_preprocessing(data_series):
+    """Applies the preprocessing function to a pandas Series of texts."""
+    print("Starting text preprocessing...")
+    processed_series = data_series.apply(preprocess_text)
+    print("Text preprocessing complete.")
+    return processed_series
+```
+
+### 6\. Model Training (`ml/train_model.py`)
+
+This file handles data loading, feature extraction (TF-IDF), model training (Logistic Regression, Naive Bayes, Neural Network), evaluation, and saving.
+
+```python
+# ml/train_model.py
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, classification_report
+
+import tensorflow as tf
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Dense, Dropout
+from tensorflow.keras.optimizers import Adam
+
+from utils.helpers import load_data, save_model
+from ml.preprocess import apply_preprocessing
+
+# --- Hyperparameters ---
+TEST_SIZE = 0.2
+RANDOM_STATE = 42
+NN_EPOCHS = 10
+NN_BATCH_SIZE = 32
+
+def create_nn_model(input_dim):
+    """Creates a simple Sequential Neural Network model."""
+    model = Sequential([
+        Dense(128, activation='relu', input_shape=(input_dim,)),
+        Dropout(0.5),
+        Dense(64, activation='relu'),
+        Dropout(0.5),
+        Dense(1, activation='sigmoid') # Binary classification output
+    ])
+    model.compile(optimizer=Adam(learning_rate=0.001), 
+                  loss='binary_crossentropy', 
+                  metrics=['accuracy'])
+    return model
+
+def evaluate_model(y_test, y_pred, model_name):
+    """Prints and returns evaluation metrics."""
+    acc = accuracy_score(y_test, y_pred)
+    prec = precision_score(y_test, y_pred)
+    rec = recall_score(y_test, y_pred)
+    f1 = f1_score(y_test, y_pred)
+    
+    print(f"\n--- {model_name} Evaluation ---")
+    print(f"Accuracy: {acc:.4f}")
+    print(f"Precision: {prec:.4f}")
+    print(f"Recall: {rec:.4f}")
+    print(f"F1-Score: {f1:.4f}")
+    print("\nClassification Report:")
+    print(classification_report(y_test, y_pred))
+    
+    return acc, prec, rec, f1
+
+def train_and_evaluate(df):
+    """
+    Main function to orchestrate the training and evaluation process.
+    """
+    if df is None or df.empty or 'Text' not in df.columns or 'Label' not in df.columns:
+        print("Training aborted: Data is invalid or missing 'Text'/'Label' columns.")
+        return
+
+    # 1. Preprocessing
+    df['Processed_Text'] = apply_preprocessing(df['Text'])
+
+    # 2. Prepare Data and Target
+    X = df['Processed_Text']
+    
+    # Map 'phishing' to 1 and 'legitimate' to 0
+    y = df['Label'].map({'phishing': 1, 'legitimate': 0}) 
+
+    # 3. Train-Test Split
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=TEST_SIZE, 
+                                                        random_state=RANDOM_STATE, stratify=y)
+    
+    # 4. Feature Extraction: TF-IDF Vectorizer
+    print("\nStarting TF-IDF Vectorization...")
+    vectorizer = TfidfVectorizer(max_features=5000)
+    X_train_vectorized = vectorizer.fit_transform(X_train)
+    X_test_vectorized = vectorizer.transform(X_test)
+    print(f"TF-IDF Vectorization complete. Feature dimension: {X_train_vectorized.shape[1]}")
+
+    # --- Training Traditional ML Models ---
+    
+    # 5a. Logistic Regression
+    lr_model = LogisticRegression(random_state=RANDOM_STATE, solver='liblinear')
+    print("\n--- Training Logistic Regression ---")
+    lr_model.fit(X_train_vectorized, y_train)
+    y_pred_lr = lr_model.predict(X_test_vectorized)
+    evaluate_model(y_test, y_pred_lr, "Logistic Regression")
+
+    # 5b. Naive Bayes
+    nb_model = MultinomialNB()
+    print("\n--- Training Naive Bayes ---")
+    nb_model.fit(X_train_vectorized, y_train)
+    y_pred_nb = nb_model.predict(X_test_vectorized)
+    evaluate_model(y_test, y_pred_nb, "Naive Bayes")
+    
+    # --- Training Neural Network (TensorFlow) ---
+    
+    # Convert sparse matrix to dense array for Keras
+    X_train_dense = X_train_vectorized.toarray()
+    X_test_dense = X_test_vectorized.toarray()
+    
+    # 5c. Neural Network
+    input_dim = X_train_dense.shape[1]
+    nn_model = create_nn_model(input_dim)
+    print("\n--- Training Neural Network (Keras) ---")
+    
+    # Use validation split to monitor overfitting
+    nn_model.fit(X_train_dense, y_train, 
+                 epochs=NN_EPOCHS, 
+                 batch_size=NN_BATCH_SIZE, 
+                 validation_split=0.1, 
+                 verbose=0) # Set to 1 for detailed epoch output
+
+    # Prediction
+    y_pred_proba_nn = nn_model.predict(X_test_dense)
+    y_pred_nn = (y_pred_proba_nn > 0.5).astype("int32")
+    evaluate_model(y_test, y_pred_nn, "Neural Network (Keras)")
+    
+    # --- Model Selection and Saving ---
+    # We choose the Logistic Regression model for its speed and often high performance 
+    # on sparse text data, and save the model and the vectorizer.
+    
+    print("\nSelecting **Logistic Regression** as the final model for deployment.")
+    save_model(lr_model, vectorizer, filename="phishing_model.pkl")
+
+if __name__ == '__main__':
+    # Define the path to the dataset
+    data_path = 'data/emails.csv'
+    
+    # Create the necessary directories before running
+    from utils.helpers import create_project_directories
+    create_project_directories()
+    
+    # Load data and run the training pipeline
+    dataset = load_data(data_path)
+    if dataset is not None:
+        train_and_evaluate(dataset)
+```
+
+### 7\. Prediction Module (`ml/predict.py`)
+
+This module encapsulates the model loading and prediction logic, making it easy to integrate into the GUI.
+
+```python
+# ml/predict.py
+from utils.helpers import load_model
+from ml.preprocess import preprocess_text
+import numpy as np
+
+# Load the model and vectorizer once when the module is imported
+MODEL, VECTORIZER = load_model()
+
+def predict_email_class(raw_email_text):
+    """
+    Predicts if an email is Phishing or Legitimate.
+    
+    Args:
+        raw_email_text (str): The raw text of the email to classify.
+        
+    Returns:
+        tuple: (prediction_label (str), confidence_percentage (float))
+               Returns ('Error', 0.0) if the model is not loaded.
+    """
+    if MODEL is None or VECTORIZER is None:
+        return 'Error: Model not loaded. Please run train_model.py first.', 0.0
+
+    # 1. Preprocess the input text
+    processed_text = preprocess_text(raw_email_text)
+    
+    if not processed_text:
+        return 'Error: Empty or unprocessable input.', 0.0
+        
+    # 2. Vectorize the processed text
+    # The vectorizer expects a list of texts
+    try:
+        email_vectorized = VECTORIZER.transform([processed_text])
+    except ValueError as e:
+        # This handles cases where the input is completely filtered out
+        print(f"Vectorization error: {e}. Check input content.")
+        return 'Error: Cannot vectorize input (too short/filtered).', 0.0
+        
+    # 3. Predict probability (for confidence)
+    # The predict_proba method returns probabilities for all classes (0 and 1)
+    # We are interested in the probability of class 1 (phishing)
+    try:
+        # LogisticRegression's predict_proba works on sparse matrix
+        prediction_proba = MODEL.predict_proba(email_vectorized)[0]
+    except AttributeError:
+        # Fallback for models that only have predict (e.g., if a different model was saved)
+        prediction = MODEL.predict(email_vectorized)[0]
+        confidence = 1.0 # Cannot determine confidence without proba
+        if prediction == 1:
+            label = 'PHISHING'
+        else:
+            label = 'LEGITIMATE'
+        return label, confidence * 100.0
+
+    # Class 1 (Phishing) probability is at index 1
+    phishing_proba = prediction_proba[1]
+    
+    # 4. Determine label and confidence
+    if phishing_proba >= 0.5:
+        label = 'PHISHING'
+        confidence = phishing_proba
+    else:
+        label = 'LEGITIMATE'
+        # Confidence for the 'LEGITIMATE' label is 1 - phishing_proba
+        confidence = 1.0 - phishing_proba
+        
+    confidence_percentage = confidence * 100.0
+        
+    return label, confidence_percentage
+```
+
+### 8\. Professional GUI (`gui/app.py`)
+
+We use **PyQt5** to create a professional, clean, and modern GUI.
+
+```python
+# gui/app.py
+import sys
+from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
+                             QHBoxLayout, QLabel, QLineEdit, QPushButton, 
+                             QTextEdit, QSizePolicy, QMessageBox)
+from PyQt5.QtCore import Qt, QSize
+from PyQt5.QtGui import QFont, QColor, QIcon
+
+# Import the prediction function from the ML module
+from ml.predict import predict_email_class
+
+# --- Styles and Constants ---
+TITLE_FONT = QFont("Segoe UI", 24, QFont.Bold)
+LABEL_FONT = QFont("Segoe UI", 12)
+OUTPUT_FONT = QFont("Segoe UI", 18, QFont.Bold)
+BUTTON_STYLE = """
+    QPushButton {
+        background-color: #007ACC;
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        border-radius: 5px;
+        font-size: 14pt;
+    }
+    QPushButton:hover {
+        background-color: #005A9E;
+    }
+    QPushButton:disabled {
+        background-color: #A0A0A0;
+    }
+"""
+INPUT_STYLE = "border: 1px solid #CCCCCC; padding: 10px; border-radius: 5px;"
+WINDOW_WIDTH = 800
+WINDOW_HEIGHT = 600
+
+class PhishingDetectorApp(QMainWindow):
+    """
+    Main application window for the Phishing Email Detector.
+    """
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("✉️ AI Phishing Email Detector")
+        self.setGeometry(100, 100, WINDOW_WIDTH, WINDOW_HEIGHT)
+        
+        # Check if the model is loaded before setting up the UI
+        # This uses the imported state from ml.predict
+        from ml.predict import MODEL, VECTORIZER
+        self.model_loaded = (MODEL is not None and VECTORIZER is not None)
+        
+        self._setup_ui()
+
+    def _setup_ui(self):
+        """Sets up the professional, modern GUI layout."""
+        # Central Widget and Main Layout
+        central_widget = QWidget()
+        main_layout = QVBoxLayout(central_widget)
+        main_layout.setContentsMargins(30, 30, 30, 30)
+        main_layout.setSpacing(20)
+
+        # 1. Title
+        title_label = QLabel("AI Phishing Email Detector")
+        title_label.setFont(TITLE_FONT)
+        title_label.setAlignment(Qt.AlignCenter)
+        title_label.setStyleSheet("color: #007ACC;")
+        main_layout.addWidget(title_label)
+        
+        # 2. Input Label
+        input_label = QLabel("Paste Email Body Here:")
+        input_label.setFont(LABEL_FONT)
+        main_layout.addWidget(input_label)
+
+        # 3. Email Input Text Box
+        self.email_input = QTextEdit()
+        self.email_input.setFont(LABEL_FONT)
+        self.email_input.setStyleSheet(INPUT_STYLE)
+        self.email_input.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        main_layout.addWidget(self.email_input, 4) # Give it more vertical space
+
+        # 4. Check Email Button
+        self.check_button = QPushButton("Check Email for Phishing")
+        self.check_button.setFont(LABEL_FONT)
+        self.check_button.setStyleSheet(BUTTON_STYLE)
+        self.check_button.setIcon(QIcon(':/icon_search.png')) # Placeholder for a nice icon
+        self.check_button.setFixedSize(250, 50)
+        self.check_button.clicked.connect(self.check_email)
+        
+        # Disable button and show warning if model is not loaded
+        if not self.model_loaded:
+            self.check_button.setEnabled(False)
+            self.email_input.setPlaceholderText("MODEL NOT FOUND. Please run ml/train_model.py first!")
+        
+        # Center the button
+        button_container = QHBoxLayout()
+        button_container.addStretch(1)
+        button_container.addWidget(self.check_button)
+        button_container.addStretch(1)
+        main_layout.addLayout(button_container)
+
+        # 5. Output Group (Label and Confidence)
+        output_label_group = QVBoxLayout()
+        output_label_group.setSpacing(10)
+        
+        # Output Label (Phishing / Legitimate)
+        self.result_label = QLabel("Result: Waiting for input...")
+        self.result_label.setFont(OUTPUT_FONT)
+        self.result_label.setStyleSheet("color: #333333;")
+        self.result_label.setAlignment(Qt.AlignCenter)
+        output_label_group.addWidget(self.result_label)
+        
+        # Confidence Percentage
+        self.confidence_label = QLabel("Confidence: N/A")
+        self.confidence_label.setFont(LABEL_FONT)
+        self.confidence_label.setAlignment(Qt.AlignCenter)
+        output_label_group.addWidget(self.confidence_label)
+        
+        main_layout.addLayout(output_label_group)
+        main_layout.addStretch(1) # Push everything up
+        
+        self.setCentralWidget(central_widget)
+
+    def check_email(self):
+        """
+        Handles the click event for the 'Check Email' button.
+        Performs error handling and calls the ML prediction module.
+        """
+        raw_text = self.email_input.toPlainText().strip()
+
+        # 1. Error Handling: Empty Input
+        if not raw_text:
+            QMessageBox.warning(self, "Input Error", "Please paste the body of the email into the text box.")
+            return
+
+        # 2. Call ML Prediction
+        # The ml/predict.py module handles its own model-not-found error state.
+        try:
+            label, confidence = predict_email_class(raw_text)
+        except Exception as e:
+            label = "ERROR"
+            confidence = 0.0
+            QMessageBox.critical(self, "ML Error", f"An unexpected error occurred during prediction: {e}")
+            
+        # 3. Update GUI
+        self._update_output_labels(label, confidence)
+
+    def _update_output_labels(self, label, confidence):
+        """Updates the result and confidence labels with proper styling."""
+        
+        confidence_str = f"{confidence:.2f}%"
+        
+        # Error or Model not found
+        if "Error" in label:
+            color = "#A0A0A0"
+            result_text = f"Result: {label}"
+            confidence_str = "N/A"
+        # Phishing
+        elif label == 'PHISHING':
+            color = "#D93025" # Red
+            result_text = "Result: ⚠️ PHISHING EMAIL DETECTED ⚠️"
+        # Legitimate
+        else: # LEGITIMATE
+            color = "#0F9D58" # Green
+            result_text = "Result: ✅ LEGITIMATE EMAIL"
+            
+        # Set text and style
+        self.result_label.setText(result_text)
+        self.result_label.setStyleSheet(f"color: {color}; font: bold 18pt 'Segoe UI';")
+        self.confidence_label.setText(f"Confidence: {confidence_str}")
+        self.confidence_label.setStyleSheet("color: #333333; font: 12pt 'Segoe UI';")
+        
+
+if __name__ == '__main__':
+    # Add a fallback for the icon (PyQt5 needs a resource file or a path, 
+    # but we skip that complexity for a copy-paste-ready script)
+    # The icon line in _setup_ui can be safely ignored or commented out.
+    
+    app = QApplication(sys.argv)
+    
+    # Check if the model is loaded before launching the app, 
+    # and provide a command line warning if not.
+    from ml.predict import MODEL
+    if MODEL is None:
+        print("------------------------------------------------------------------")
+        print("⚠️ WARNING: The ML model is not found in models/phishing_model.pkl.")
+        print("Run 'python ml/train_model.py' to train and save the model first.")
+        print("The GUI will launch, but the 'Check Email' button will be disabled.")
+        print("------------------------------------------------------------------")
+        
+    window = PhishingDetectorApp()
+    window.show()
+    sys.exit(app.exec_())
+```
+
+### 9\. README File (`README.md`)
+
+````markdown
+# ✉️ AI-Based Phishing Email Detector
+
+## Project Description
+
+This is a professional, modular, and complete AI project for classifying emails as **Phishing** or **Legitimate**. The system uses Natural Language Processing (NLP) techniques for text cleaning and feature extraction, and multiple Machine Learning models (Logistic Regression, Naive Bayes, Neural Network) for classification. A modern, user-friendly GUI built with PyQt5 allows for real-time email text submission and classification.
+
+### Tech Stack
+
+* **Python 3**
+* **Data/ML:** Pandas, NumPy, Scikit-learn
+* **NLP:** NLTK (Tokenization, Stopword Removal, Lemmatization)
+* **Feature Extraction:** TF-IDF Vectorizer
+* **Deep Learning:** TensorFlow / Keras (for the Neural Network model)
+* **Persistence:** Joblib (for saving and loading the model/vectorizer)
+* **GUI:** PyQt5 (for a professional desktop application)
+
+## 🛠️ Installation
+
+### 1. Clone the Repository (Assumption)
+
+Since this is a copy-paste solution, the assumption is that all files are placed in their correct structure as listed above.
+
+### 2. Setup Environment
+
+It is highly recommended to use a virtual environment.
+
+```bash
+# Create and activate a virtual environment
+python -m venv venv
+source venv/bin/activate  # On Windows, use `venv\Scripts\activate`
+````
+
+### 3\. Install Dependencies
+
+Install all required libraries using the provided `requirements.txt` file.
+
+```bash
+pip install -r requirements.txt
+```
+
+### 4\. NLTK Data Download
+
+The NLTK library requires specific data packages. The `ml/preprocess.py` script attempts to download these automatically, but you may need to run the following in a Python console if you encounter NLTK errors:
+
+```python
+import nltk
+nltk.download('wordnet')
+nltk.download('stopwords')
+nltk.download('punkt')
+```
+
+## 🚀 How to Run the Project
+
+### Step 1: Prepare the Data
+
+Ensure you have a training dataset named **`emails.csv`** in the `data/` directory with at least two columns: `Text` (the email content) and `Label` (`phishing` or `legitimate`).
+
+### Step 2: Train the Model
+
+You must run the training script first. This script will:
+
+1.  Load the data.
+2.  Preprocess the text.
+3.  Train Logistic Regression, Naive Bayes, and a Keras Neural Network.
+4.  Evaluate all models.
+5.  **Save the best model (Logistic Regression by default) and the TF-IDF vectorizer** to `models/phishing_model.pkl`.
+
+<!-- end list -->
+
+```bash
+python ml/train_model.py
+```
+
+### Step 3: Run the GUI Application
+
+Once the model file (`phishing_model.pkl`) is successfully created, you can launch the GUI.
+
+```bash
+python gui/app.py
+```
+
+The application will open, allowing you to paste any email body into the text box and click **"Check Email for Phishing"** to see the classification and confidence score. 
